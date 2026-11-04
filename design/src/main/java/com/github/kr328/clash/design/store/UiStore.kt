@@ -15,6 +15,8 @@ class UiStore(context: Context) {
         context.getSharedPreferences(PREFERENCE_NAME, Context.MODE_PRIVATE).asStoreProvider()
     )
     var profileOrder by store.string("profile_order", "")
+    var backgroundCropX by store.int("background_crop_x", 5000)
+    var backgroundCropY by store.int("background_crop_y", 5000)
     var backgroundImageScale by store.enum(
         key = "background_image_scale",
         defaultValue = com.github.kr328.clash.design.model.BackgroundImageScale.Fit,

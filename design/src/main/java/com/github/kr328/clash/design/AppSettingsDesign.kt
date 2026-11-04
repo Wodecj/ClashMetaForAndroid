@@ -24,7 +24,7 @@ class AppSettingsDesign(
     onBackgroundOpacityPreview: (Int) -> Unit,
 ) : Design<AppSettingsDesign.Request>(context) {
     enum class Request {
-        ReCreateAllActivities, PickBackground, ResetBackground
+        ReCreateAllActivities, PickBackground, ResetBackground, PreviewBackgroundCrop
     }
 
     private val binding = DesignSettingsCommonBinding
@@ -73,6 +73,9 @@ class AppSettingsDesign(
                 title = R.string.background_image_scale
             ) {
                 listener = OnChangedListener { requests.trySend(Request.ReCreateAllActivities) }
+            }
+            clickable(R.string.background_crop_preview, summary = R.string.background_crop_summary) {
+                clicked { requests.trySend(Request.PreviewBackgroundCrop) }
             }
             backgroundOpacitySlider(uiStore::backgroundOpacityPercent, onBackgroundOpacityPreview)
             clickable(R.string.background_reset) {

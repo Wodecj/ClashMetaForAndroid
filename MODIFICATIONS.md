@@ -87,3 +87,11 @@ Downloading is initiated only after the user selects Download update and opens i
 - Removed wallpaper text contrast shadows from the shared page traversal, home status labels, profile rows and custom-drawn proxy node text, at every overlay concentration.
 - Removed the unused contrast-shadow color helper and status shadow tracking. Card elevation shadows retain their existing behavior.
 - Version 2.11.36-themes.8, code 211044; same package and signing certificate.
+
+## Version 9 — 2026-11-05
+
+- Added a draggable Crop to fill preview with the current page aspect ratio, center reset, cancel and explicit save/apply.
+- Shares normalized crop positioning and rendering between the preview and actual wallpapers; clamps dragging to image edges without exposing blank areas.
+- Persists the crop position across restarts, defaults existing images to centered, and resets position on image import or background reset. Retains the original image.
+- Added crop geometry regression checks for wide/tall images, preview/full-size equivalence and matching aspect ratios.
+- Version 2.11.36-themes.9, code 211045; same package and signing certificate.

@@ -4,6 +4,11 @@ package com.github.kr328.clash
 import android.content.ComponentName
 import android.content.pm.PackageManager
 import android.widget.Toast
+import android.app.Dialog
+import android.view.View
+import com.github.kr328.clash.background.backgroundCropDialog
+import com.github.kr328.clash.design.model.BackgroundImageScale
+import kotlin.math.roundToInt
 import androidx.activity.result.contract.ActivityResultContracts
 import com.github.kr328.clash.design.model.BackgroundTheme
 import kotlinx.coroutines.CancellationException
@@ -19,12 +24,15 @@ import kotlinx.coroutines.selects.select
 
 class AppSettingsActivity : BaseActivity<AppSettingsDesign>(), Behavior {
     private var importing = false
+    private var cropDialog: Dialog? = null
     private val pickBackground = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) launch {
             importing = true
             try {
                 ThemeBackground.importImage(this@AppSettingsActivity, uri)
                 uiStore.backgroundTheme = BackgroundTheme.Custom
+                uiStore.backgroundCropX = 5000
+                uiStore.backgroundCropY = 5000
                 recreateAll()
             } catch (e: CancellationException) {
                 throw e
@@ -37,6 +45,31 @@ class AppSettingsActivity : BaseActivity<AppSettingsDesign>(), Behavior {
 
     private fun recreateAll() {
         ApplicationObserver.createdActivities.toList().forEach { it.recreate() }
+    }
+
+    private suspend fun previewCrop() {
+        val bitmap = ThemeBackground.load(this)
+        if (bitmap == null) {
+            Toast.makeText(this, com.github.kr328.clash.design.R.string.background_crop_no_image, Toast.LENGTH_LONG).show()
+            return
+        }
+        val content = findViewById<View>(android.R.id.content)
+        val aspect = content.width.coerceAtLeast(1).toFloat() / content.height.coerceAtLeast(1)
+        cropDialog?.dismiss()
+        cropDialog = backgroundCropDialog(this, bitmap, aspect,
+            uiStore.backgroundCropX / 10000f, uiStore.backgroundCropY / 10000f) { x, y ->
+            uiStore.backgroundCropX = (x * 10000).roundToInt()
+            uiStore.backgroundCropY = (y * 10000).roundToInt()
+            uiStore.backgroundTheme = BackgroundTheme.Custom
+            uiStore.backgroundImageScale = BackgroundImageScale.Fill
+            recreateAll()
+        }
+    }
+
+    override fun onDestroy() {
+        cropDialog?.dismiss()
+        cropDialog = null
+        super.onDestroy()
     }
     override suspend fun main() {
         val design = AppSettingsDesign(
@@ -66,11 +99,14 @@ class AppSettingsActivity : BaseActivity<AppSettingsDesign>(), Behavior {
                 design.requests.onReceive {
                     if (!importing) when (it) {
                         AppSettingsDesign.Request.PickBackground -> pickBackground.launch("image/*")
+                        AppSettingsDesign.Request.PreviewBackgroundCrop -> previewCrop()
                         AppSettingsDesign.Request.ResetBackground -> {
                             ThemeBackground.reset(this@AppSettingsActivity)
                             uiStore.backgroundTheme = BackgroundTheme.Default
                             uiStore.backgroundImageScale = com.github.kr328.clash.design.model.BackgroundImageScale.Fit
                             uiStore.backgroundOpacityPercent = 85
+                            uiStore.backgroundCropX = 5000
+                            uiStore.backgroundCropY = 5000
                             recreateAll()
                         }
                         AppSettingsDesign.Request.ReCreateAllActivities -> recreateAll()
