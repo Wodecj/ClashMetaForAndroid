@@ -5,7 +5,8 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Matrix
 import android.view.MotionEvent
-import android.widget.ImageView
+import android.widget.ImageView.ScaleType
+import androidx.appcompat.widget.AppCompatImageView
 import com.github.kr328.clash.design.model.BackgroundImageScale
 
 internal class WallpaperImageView(
@@ -14,7 +15,7 @@ internal class WallpaperImageView(
     x: Float,
     y: Float,
     private val draggable: Boolean = false,
-) : ImageView(context) {
+) : AppCompatImageView(context) {
     var cropX = x.coerceIn(0f, 1f)
         private set
     var cropY = y.coerceIn(0f, 1f)
