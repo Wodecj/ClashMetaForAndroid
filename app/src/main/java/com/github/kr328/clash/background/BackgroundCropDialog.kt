@@ -22,11 +22,12 @@ internal fun backgroundCropDialog(
     aspect: Float,
     x: Float,
     y: Float,
-    onSave: (Float, Float) -> Unit,
+    zoom: Float,
+    onSave: (Float, Float, Float) -> Unit,
 ): Dialog {
     val dialog = Dialog(context)
     dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
-    val preview = WallpaperImageView(context, BackgroundImageScale.Fill, x, y, draggable = true).apply {
+    val preview = WallpaperImageView(context, BackgroundImageScale.Fill, x, y, zoom, draggable = true).apply {
         setImageBitmap(bitmap)
         contentDescription = context.getString(R.string.background_crop_hint)
     }
@@ -65,7 +66,7 @@ internal fun backgroundCropDialog(
     button(R.string.background_crop_center) { preview.centerCrop() }
     button(R.string.background_crop_save) {
         dialog.dismiss()
-        onSave(preview.cropX, preview.cropY)
+        onSave(preview.cropX, preview.cropY, preview.cropZoom)
     }
     root.addView(actions, LinearLayout.LayoutParams(-1, -2))
     dialog.setContentView(root)

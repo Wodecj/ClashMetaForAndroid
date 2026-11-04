@@ -19,9 +19,9 @@
     <string name="background_scale_fill">裁剪铺满（可能裁掉边缘）</string>
     <string name="background_scale_stretch">拉伸铺满（可能变形）</string>
     <string name="background_crop_preview">裁剪铺满：拖动预览</string>
-    <string name="background_crop_summary">拖动选择保留区域，保存后应用；不会修改原图</string>
-    <string name="background_crop_hint">拖动图片调整位置。预览按当前页面比例显示，保存后应用为裁剪铺满。</string>
-    <string name="background_crop_center">恢复居中</string>
+    <string name="background_crop_summary">双指缩放、单指拖动，保存后应用；不会修改原图</string>
+    <string name="background_crop_hint">双指缩放（1–4 倍），单指拖动。放大后可沿超出预览区域的方向移动；重置裁剪恢复初始大小并居中。保存后应用为裁剪铺满。</string>
+    <string name="background_crop_center">重置裁剪</string>
     <string name="background_crop_save">保存并应用</string>
     <string name="background_crop_no_image">请先选择一张背景图片。</string>
 </resources>

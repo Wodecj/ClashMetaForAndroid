@@ -95,3 +95,11 @@ Downloading is initiated only after the user selects Download update and opens i
 - Persists the crop position across restarts, defaults existing images to centered, and resets position on image import or background reset. Retains the original image.
 - Added crop geometry regression checks for wide/tall images, preview/full-size equivalence and matching aspect ratios.
 - Version 2.11.36-themes.9, code 211045; same package and signing certificate.
+
+## Version 10 — 2026-11-05
+
+- Added two-finger zoom (1–4 times the fill scale) to the crop preview, anchored beneath the moving pinch focus. Enlarged images can be panned in both directions when they overflow both axes.
+- Persists zoom with crop position and uses it for actual wallpaper rendering. Reset crop restores 1x and center; cancel does not save changes. Image import and default reset also clear zoom.
+- Rebases the remaining finger after a pinch to avoid a jump on returning to single-finger dragging. Keeps edge bounds while scaling down.
+- Added regression checks for focal-point preservation, both-axis movement after zooming, zoom limits, edge clamping and preview/full-size consistency.
+- Version 2.11.36-themes.10, code 211046; same package and signing certificate.

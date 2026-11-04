@@ -33,6 +33,7 @@ class AppSettingsActivity : BaseActivity<AppSettingsDesign>(), Behavior {
                 uiStore.backgroundTheme = BackgroundTheme.Custom
                 uiStore.backgroundCropX = 5000
                 uiStore.backgroundCropY = 5000
+                uiStore.backgroundCropZoom = 10000
                 recreateAll()
             } catch (e: CancellationException) {
                 throw e
@@ -57,9 +58,11 @@ class AppSettingsActivity : BaseActivity<AppSettingsDesign>(), Behavior {
         val aspect = content.width.coerceAtLeast(1).toFloat() / content.height.coerceAtLeast(1)
         cropDialog?.dismiss()
         cropDialog = backgroundCropDialog(this, bitmap, aspect,
-            uiStore.backgroundCropX / 10000f, uiStore.backgroundCropY / 10000f) { x, y ->
+            uiStore.backgroundCropX / 10000f, uiStore.backgroundCropY / 10000f,
+            uiStore.backgroundCropZoom / 10000f) { x, y, zoom ->
             uiStore.backgroundCropX = (x * 10000).roundToInt()
             uiStore.backgroundCropY = (y * 10000).roundToInt()
+            uiStore.backgroundCropZoom = (zoom * 10000).roundToInt()
             uiStore.backgroundTheme = BackgroundTheme.Custom
             uiStore.backgroundImageScale = BackgroundImageScale.Fill
             recreateAll()
@@ -107,6 +110,7 @@ class AppSettingsActivity : BaseActivity<AppSettingsDesign>(), Behavior {
                             uiStore.backgroundOpacityPercent = 85
                             uiStore.backgroundCropX = 5000
                             uiStore.backgroundCropY = 5000
+                            uiStore.backgroundCropZoom = 10000
                             recreateAll()
                         }
                         AppSettingsDesign.Request.ReCreateAllActivities -> recreateAll()

@@ -130,7 +130,7 @@ internal object ThemeBackground {
         if (store.backgroundTheme == BackgroundTheme.Default) return content to null
         val frame = FrameLayout(context)
         val image = WallpaperImageView(context, store.backgroundImageScale,
-            store.backgroundCropX / 10000f, store.backgroundCropY / 10000f)
+            store.backgroundCropX / 10000f, store.backgroundCropY / 10000f, store.backgroundCropZoom / 10000f)
         val colors = when (store.backgroundTheme) {
             BackgroundTheme.Ocean -> intArrayOf(0xff1565c0.toInt(), 0xff80deea.toInt())
             BackgroundTheme.Forest -> intArrayOf(0xff1b5e20.toInt(), 0xffa5d6a7.toInt())

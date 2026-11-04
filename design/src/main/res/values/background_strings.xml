@@ -19,9 +19,9 @@
     <string name="background_scale_fill">Fill screen (crop edges)</string>
     <string name="background_scale_stretch">Stretch to fill (may distort)</string>
     <string name="background_crop_preview">Crop to fill: drag preview</string>
-    <string name="background_crop_summary">Drag to choose the visible area and save to apply; the original image is kept</string>
-    <string name="background_crop_hint">Drag the image to adjust its position. The preview matches the current page proportions. Save to apply Crop to fill.</string>
-    <string name="background_crop_center">Center</string>
+    <string name="background_crop_summary">Pinch to zoom, drag to position and save to apply; the original image is kept</string>
+    <string name="background_crop_hint">Pinch to zoom (1–4x), drag with one finger. Move along any direction that exceeds the preview. Reset crop restores the initial size and center. Save to apply Crop to fill.</string>
+    <string name="background_crop_center">Reset crop</string>
     <string name="background_crop_save">Save and apply</string>
     <string name="background_crop_no_image">Please choose a background image first.</string>
 </resources>
