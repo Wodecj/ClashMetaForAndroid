@@ -75,13 +75,25 @@ class ProxyDesign(
         proxies: List<Proxy>,
         selectable: Boolean,
         parent: ProxyState,
-        links: Map<String, ProxyState>
+        links: Map<String, ProxyState>,
+        urlTesting: Boolean = false,
     ) {
         adapter.updateAdapter(position, proxies, selectable, parent, links)
 
-        adapter.states[position].urlTesting = false
+        adapter.states[position].urlTesting = urlTesting
 
         updateUrlTestButtonStatus()
+    }
+
+    fun setUrlTesting(position: Int, testing: Boolean) {
+        if (!running || binding.pagesView.adapter == null) return
+        if (position !in adapter.states.indices) return
+
+        adapter.states[position].urlTesting = testing
+
+        if (position == binding.pagesView.currentItem) {
+            updateUrlTestButtonStatus()
+        }
     }
 
     suspend fun requestRedrawVisible() {
@@ -164,6 +176,8 @@ class ProxyDesign(
 
                     override fun onPageSelected(position: Int) {
                         uiStore.proxyLastGroup = groupNames[position]
+
+                        updateUrlTestButtonStatus()
                     }
                 })
             }
@@ -177,6 +191,8 @@ class ProxyDesign(
             binding.pagesView.post {
                 if (initialPosition > 0)
                     binding.pagesView.setCurrentItem(initialPosition, false)
+
+                updateUrlTestButtonStatus()
             }
         }
     }
@@ -201,7 +217,9 @@ class ProxyDesign(
     }
 
     private fun updateUrlTestButtonStatus() {
-        if (!running) return
+        if (!running || binding.pagesView.adapter == null) return
+        val current = binding.pagesView.currentItem
+        if (current !in adapter.states.indices) return
         if (verticalBottomScrolled || horizontalScrolling || urlTesting) {
             binding.urlTestFloatView.hide()
         } else {

@@ -87,6 +87,10 @@ class MainActivity : BaseActivity<MainDesign>() {
         screen.show(selectedTab)
         val elapsed = ticker(TimeUnit.MINUTES.toMillis(1))
         val traffic = ticker(TimeUnit.SECONDS.toMillis(1))
+        var autoTestPending = false
+        var autoTestJob: Job? = null
+        var autoTestProfileUuid: UUID? = null
+        val testingGroups = mutableSetOf<String>()
 
         suspend fun <T> attempt(block: suspend () -> T): T? = try {
             block()
@@ -97,15 +101,26 @@ class MainActivity : BaseActivity<MainDesign>() {
             null
         }
 
-        suspend fun loadGroup(page: ProxyPage, index: Int) {
-            val name = page.groups.getOrNull(index) ?: return
-            val group = if (page.live) withClash { queryProxyGroup(name, uiStore.proxySort) }
-                else page.snapshot[name] ?: return
-            val state = page.states.getValue(name)
+        suspend fun loadGroup(target: ProxyPage, index: Int) {
+            val name = target.groups.getOrNull(index) ?: return
+            val group = if (target.live) withClash { queryProxyGroup(name, uiStore.proxySort) }
+                else target.snapshot[name] ?: return
+            val state = target.states.getValue(name)
             state.now = group.now
-            val proxies = if (!page.live && uiStore.proxySort == ProxySort.Title)
+            val proxies = if (!target.live && uiStore.proxySort == ProxySort.Title)
                 group.proxies.sortedBy { it.title.lowercase() } else group.proxies
-            page.design.updateGroup(index, proxies, group.type == "Selector", state, page.states)
+            target.design.updateGroup(
+                index,
+                proxies,
+                group.type == "Selector",
+                state,
+                target.states,
+                target.live && name in testingGroups,
+            )
+        }
+
+        suspend fun reloadAllGroups(target: ProxyPage) {
+            target.groups.indices.forEach { loadGroup(target, it) }
         }
 
         suspend fun fetchProxy(): ProxyPage {
@@ -163,21 +178,84 @@ class MainActivity : BaseActivity<MainDesign>() {
         }
         attempt { refreshProfiles() }
 
+        fun startAutoUrlTest(target: ProxyPage) {
+            if (!target.live || target.groups.isEmpty()) return
+            val profileUuid = target.profile?.uuid
+            if (autoTestJob?.isActive == true && autoTestProfileUuid == profileUuid) {
+                target.groups.forEachIndexed { idx, name ->
+                    if (name in testingGroups) target.design.setUrlTesting(idx, true)
+                }
+                return
+            }
+            autoTestJob?.cancel()
+            testingGroups.clear()
+            autoTestProfileUuid = profileUuid
+            val activeIdx = target.groups.indexOf(uiStore.proxyLastGroup).coerceAtLeast(0)
+            val ordered = buildList {
+                add(target.groups[activeIdx])
+                target.groups.forEachIndexed { idx, name ->
+                    if (idx != activeIdx) add(name)
+                }
+            }
+            testingGroups.addAll(ordered)
+            target.groups.indices.forEach { idx -> target.design.setUrlTesting(idx, true) }
+            autoTestJob = launch {
+                try {
+                    for (name in ordered) {
+                        if (!isActive || !clashRunning) break
+                        try {
+                            attempt { withClash { healthCheck(name) } }
+                        } finally {
+                            testingGroups.remove(name)
+                            if (clashRunning && page.live) {
+                                attempt { reloadAllGroups(page) }
+                            }
+                        }
+                    }
+                } finally {
+                    val hadRemaining = ordered.any { it in testingGroups }
+                    testingGroups.removeAll(ordered.toSet())
+                    if (hadRemaining && isActive && clashRunning && page.live) {
+                        attempt { reloadAllGroups(page) }
+                    }
+                }
+            }
+        }
+
         while (isActive) {
             select<Unit> {
                 events.onReceive { event ->
                     when (event) {
                         Event.ActivityStart, Event.ServiceRecreated, Event.ClashStart, Event.ClashStop,
                         Event.ProfileChanged, Event.ProfileLoaded -> {
+                            when (event) {
+                                Event.ClashStart, Event.ProfileLoaded -> autoTestPending = true
+                                Event.ClashStop, Event.ServiceRecreated -> {
+                                    autoTestPending = false
+                                    autoTestJob?.cancel()
+                                    autoTestProfileUuid = null
+                                    testingGroups.clear()
+                                }
+                                else -> Unit
+                            }
                             attempt {
                                 refreshProfiles()
                                 page = fetchProxy()
+                                if (autoTestPending && page.live) {
+                                    autoTestPending = false
+                                    startAutoUrlTest(page)
+                                }
                             }
                         }
                         else -> Unit
                     }
                 }
-                screen.requests.onReceive { show(it) }
+                screen.requests.onReceive { tab ->
+                    show(tab)
+                    if (tab == MainDesign.Tab.Proxy && clashRunning && page.live) {
+                        attempt { reloadAllGroups(page) }
+                    }
+                }
                 screen.profiles.requests.onReceive { request ->
                     attempt {
                         handleProfileRequest(screen.profiles, request)
@@ -201,11 +279,21 @@ class MainActivity : BaseActivity<MainDesign>() {
                     val current = page
                     attempt {
                         when (request) {
-                            ProxyDesign.Request.Toggle -> if (clashRunning) stopClashService()
-                                else screen.startClash { show(MainDesign.Tab.Profiles) }
+                            ProxyDesign.Request.Toggle -> if (clashRunning) {
+                                autoTestPending = false
+                                autoTestJob?.cancel()
+                                autoTestProfileUuid = null
+                                testingGroups.clear()
+                                stopClashService()
+                            } else {
+                                autoTestPending = true
+                                if (!screen.startClash { show(MainDesign.Tab.Profiles) }) {
+                                    autoTestPending = false
+                                }
+                            }
                             ProxyDesign.Request.OpenProfiles -> show(MainDesign.Tab.Profiles)
                             ProxyDesign.Request.ReLaunch -> page = fetchProxy()
-                            ProxyDesign.Request.ReloadAll -> current.groups.indices.forEach { loadGroup(current, it) }
+                            ProxyDesign.Request.ReloadAll -> reloadAllGroups(current)
                             is ProxyDesign.Request.Reload -> loadGroup(current, request.index)
                             is ProxyDesign.Request.Select -> {
                                 val group = current.groups.getOrNull(request.index) ?: return@attempt
@@ -228,12 +316,15 @@ class MainActivity : BaseActivity<MainDesign>() {
                             }
                             is ProxyDesign.Request.UrlTest -> if (current.live && clashRunning) {
                                 val name = current.groups.getOrNull(request.index) ?: return@attempt
+                                testingGroups.add(name)
                                 launch {
                                     try {
                                         attempt { withClash { healthCheck(name) } }
                                     } finally {
-                                        if (page.design === current.design)
-                                            current.design.requests.trySend(ProxyDesign.Request.Reload(request.index))
+                                        testingGroups.remove(name)
+                                        if (clashRunning && page.live) {
+                                            attempt { reloadAllGroups(page) }
+                                        }
                                     }
                                 }
                             } else Unit
@@ -305,7 +396,7 @@ class MainActivity : BaseActivity<MainDesign>() {
         }
     }
 
-    private suspend fun MainDesign.startClash(openProfiles: () -> Unit) {
+    private suspend fun MainDesign.startClash(openProfiles: () -> Unit): Boolean {
         val active = withProfile { queryActive() }
 
         if (active == null || !active.imported) {
@@ -315,23 +406,30 @@ class MainActivity : BaseActivity<MainDesign>() {
                 }
             }
 
-            return
+            return false
         }
 
         val vpnRequest = startClashService()
 
-        try {
+        return try {
             if (vpnRequest != null) {
                 val result = startActivityForResult(
                     ActivityResultContracts.StartActivityForResult(),
                     vpnRequest
                 )
 
-                if (result.resultCode == RESULT_OK)
+                if (result.resultCode == RESULT_OK) {
                     startClashService()
+                    true
+                } else {
+                    false
+                }
+            } else {
+                true
             }
         } catch (e: Exception) {
             design?.showToast(DesignR.string.unable_to_start_vpn, ToastDuration.Long)
+            false
         }
     }
 

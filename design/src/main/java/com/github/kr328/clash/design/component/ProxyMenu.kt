@@ -94,7 +94,6 @@ class ProxyMenu(
 
         menu.menu.apply {
             findItem(R.id.proxy_mode_menu).isVisible = running
-            findItem(R.id.delay).isEnabled = running
             findItem(R.id.not_selectable).isChecked = uiStore.proxyExcludeNotSelectable
 
             when (uiStore.proxyLine){

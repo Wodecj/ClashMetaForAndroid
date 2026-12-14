@@ -112,3 +112,11 @@ Downloading is initiated only after the user selects Download update and opens i
 - Allowed selecting proxy nodes while stopped; selections are persisted via `IProfileManager` in the background service process and restored when VPN starts.
 - Added unit tests for offline YAML parsing, local provider resolution, and selection restoration.
 - Version 2.11.36-themes.11, code 211047; same package and signing certificate.
+
+## Version 12 — 2026-12-14
+
+- Automatically runs proxy health checks right after starting the proxy or loading a profile, starting with the active proxy group and refreshing all groups in place using the selected sort rule (`Default` / `Title` / `Delay`).
+- Refreshes live proxy groups when returning to the `Proxy` tab and after manual delay tests across shared nodes, without needing to leave the screen.
+- Enabled selecting the `Delay` sort option in the proxy menu even while stopped so sorting takes effect immediately upon startup.
+- Synced the toolbar testing spinner with the active ViewPager tab when switching pages.
+- Version 2.11.36-themes.12, code 211048; same package and signing certificate.
