@@ -24,6 +24,8 @@ class LargeActionCard @JvmOverloads constructor(
     private var originalColor: Int? = null
     private var lastRenderedColor: Int? = null
     private var lastStatusColor: Int? = null
+    var isStatusCard: Boolean = false
+        set(value) { field = value; refreshSurface(); invalidate() }
     var statusRunning: Boolean = false
         set(value) { field = value; refreshSurface(); invalidate() }
     var surfaceOpacityPercent: Int? = null
@@ -35,7 +37,7 @@ class LargeActionCard @JvmOverloads constructor(
         if (actual != lastRenderedColor) originalColor = actual
         val enabled = store.backgroundTheme != BackgroundTheme.Default
         val percent = surfaceOpacityPercent ?: store.backgroundOpacityPercent
-        val isStatus = id == R.id.main_status_card
+        val isStatus = isStatusCard
         val color = if (isStatus) homeStatusSurfaceColor(originalColor ?: actual, enabled, percent, statusRunning)
             else backgroundSurfaceColor(originalColor ?: actual, enabled, percent)
         if (actual != color) setCardBackgroundColor(color)
@@ -49,7 +51,7 @@ class LargeActionCard @JvmOverloads constructor(
     }
 
     private fun refreshStatusContent() {
-        if (id != R.id.main_status_card) return
+        if (!isStatusCard) return
         val color = if (statusRunning) Color.WHITE
             else context.resolveThemedColor(com.google.android.material.R.attr.colorOnSurface)
         if (lastStatusColor == color) return
