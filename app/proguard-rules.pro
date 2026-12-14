@@ -57,3 +57,6 @@
     boolean getDEBUG() return false;
     boolean getRECOVER_STACK_TRACES() return false;
 }
+
+# SnakeYAML references optional java.beans APIs unused by SafeConstructor
+-dontwarn java.beans.**

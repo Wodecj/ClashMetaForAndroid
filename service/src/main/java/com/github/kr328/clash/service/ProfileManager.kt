@@ -5,6 +5,8 @@ import com.github.kr328.clash.service.data.Database
 import com.github.kr328.clash.service.data.ImportedDao
 import com.github.kr328.clash.service.data.Pending
 import com.github.kr328.clash.service.data.PendingDao
+import com.github.kr328.clash.service.data.Selection
+import com.github.kr328.clash.service.data.SelectionDao
 import com.github.kr328.clash.service.model.Profile
 import com.github.kr328.clash.service.remote.IFetchObserver
 import com.github.kr328.clash.service.remote.IProfileManager
@@ -173,6 +175,20 @@ class ProfileManager(private val context: Context) : IProfileManager,
 
     override suspend fun setActive(profile: Profile) {
         ProfileProcessor.active(context, profile.uuid)
+    }
+
+    override suspend fun querySelections(uuid: UUID): List<String> {
+        return SelectionDao().querySelections(uuid).flatMap { listOf(it.proxy, it.selected) }
+    }
+
+    override suspend fun patchSelection(uuid: UUID, group: String, name: String): Boolean {
+        return withContext(Dispatchers.IO) {
+            if (store.activeProfile != uuid || !ImportedDao().exists(uuid)) {
+                return@withContext false
+            }
+            SelectionDao().setSelected(Selection(uuid, group, name))
+            true
+        }
     }
 
     private suspend fun resolveProfile(uuid: UUID): Profile? {

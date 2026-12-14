@@ -33,7 +33,7 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlin.coroutines.resume
 
-class ProfilesDesign(context: Context) : Design<ProfilesDesign.Request>(context) {
+class ProfilesDesign(context: Context) : Design<ProfilesDesign.Request>(context, observeWindow = false) {
     sealed class Request {
         object UpdateAll : Request()
         object Create : Request()
@@ -91,7 +91,7 @@ class ProfilesDesign(context: Context) : Design<ProfilesDesign.Request>(context)
     init {
         binding.self = this
 
-        binding.activityBarLayout.applyFrom(context)
+        binding.activityBarLayout.applyFrom(context, R.string.profiles)
 
         binding.mainList.recyclerList.also {
             it.bindAppBarElevation(binding.activityBarLayout)

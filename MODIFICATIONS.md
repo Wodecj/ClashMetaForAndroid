@@ -103,3 +103,12 @@ Downloading is initiated only after the user selects Download update and opens i
 - Rebases the remaining finger after a pinch to avoid a jump on returning to single-finger dragging. Keeps edge bounds while scaling down.
 - Added regression checks for focal-point preservation, both-axis movement after zooming, zoom limits, edge clamping and preview/full-size consistency.
 - Version 2.11.36-themes.10, code 211046; same package and signing certificate.
+
+## Version 11 — 2026-12-14
+
+- Replaced the home screen with a three-tab bottom navigation bar (`Proxy`, `Profiles`, `Settings`) sharing the wallpaper and system insets.
+- Moved the proxy start/stop toggle into the `Proxy` tab bar, and moved `Providers`, `Logs`, `Help`, and `About` into `Settings`.
+- Added offline proxy group and node preview from the active imported profile and locally cached providers without starting the core or fetching remote URLs.
+- Allowed selecting proxy nodes while stopped; selections are persisted via `IProfileManager` in the background service process and restored when VPN starts.
+- Added unit tests for offline YAML parsing, local provider resolution, and selection restoration.
+- Version 2.11.36-themes.11, code 211047; same package and signing certificate.

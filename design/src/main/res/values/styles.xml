@@ -7,4 +7,9 @@
         <item name="colorControlNormal">@color/color_error</item>
         <item name="android:textColor">@color/color_error</item>
     </style>
+    <style name="TabIndicator" parent="Widget.Material3.BottomNavigationView.ActiveIndicator">
+        <item name="android:width">64dp</item>
+        <item name="android:height">30dp</item>
+        <item name="android:color">?attr/colorControlHighlight</item>
+    </style>
 </resources>

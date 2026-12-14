@@ -15,6 +15,7 @@ class ProxyMenu(
     context: Context,
     menuView: View,
     mode: TunnelState.Mode?,
+    running: Boolean,
     private val uiStore: UiStore,
     private val requests: Channel<ProxyDesign.Request>,
     private val updateConfig: () -> Unit,
@@ -92,6 +93,8 @@ class ProxyMenu(
         menu.menuInflater.inflate(R.menu.menu_proxy, menu.menu)
 
         menu.menu.apply {
+            findItem(R.id.proxy_mode_menu).isVisible = running
+            findItem(R.id.delay).isEnabled = running
             findItem(R.id.not_selectable).isChecked = uiStore.proxyExcludeNotSelectable
 
             when (uiStore.proxyLine){

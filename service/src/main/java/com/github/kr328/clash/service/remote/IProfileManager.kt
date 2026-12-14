@@ -17,4 +17,6 @@ interface IProfileManager {
     suspend fun queryAll(): List<Profile>
     suspend fun queryActive(): Profile?
     suspend fun setActive(profile: Profile)
+    suspend fun querySelections(uuid: UUID): List<String>
+    suspend fun patchSelection(uuid: UUID, group: String, name: String): Boolean
 }

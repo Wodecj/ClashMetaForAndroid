@@ -4,6 +4,8 @@ import android.content.Context
 import android.content.res.ColorStateList
 import android.view.View
 import android.widget.Toast
+import android.widget.TextView
+import com.github.kr328.clash.core.util.trafficTotal
 import androidx.viewpager2.widget.ViewPager2
 import com.github.kr328.clash.core.model.Proxy
 import com.github.kr328.clash.core.model.TunnelState
@@ -27,8 +29,13 @@ class ProxyDesign(
     overrideMode: TunnelState.Mode?,
     groupNames: List<String>,
     uiStore: UiStore,
-) : Design<ProxyDesign.Request>(context) {
+    val running: Boolean,
+    private val profileName: String?,
+    emptyMessage: Int = R.string.proxy_empty_tips,
+) : Design<ProxyDesign.Request>(context, observeWindow = false) {
     sealed class Request {
+        object Toggle : Request()
+        object OpenProfiles : Request()
         object ReloadAll : Request()
         object ReLaunch : Request()
 
@@ -44,7 +51,7 @@ class ProxyDesign(
     private var config = ProxyViewConfig(context, uiStore.proxyLine)
 
     private val menu: ProxyMenu by lazy {
-        ProxyMenu(context, binding.menuView, overrideMode, uiStore, requests) {
+        ProxyMenu(context, binding.menuView, overrideMode, running, uiStore, requests) {
             config.proxyLine = uiStore.proxyLine
         }
     }
@@ -92,13 +99,36 @@ class ProxyDesign(
     init {
         binding.self = this
 
-        binding.activityBarLayout.applyFrom(context)
+        binding.activityBarLayout.applyFrom(context, R.string.proxy)
 
+        val title = root.findViewById<TextView>(R.id.activity_bar_title_view)
+        title.maxLines = 2
+        title.textSize = 17f
+        title.setOnClickListener { requests.trySend(Request.OpenProfiles) }
+        setHeader(null)
+        binding.pagesView.isSaveEnabled = false
+        binding.proxySwitch.apply {
+            isChecked = running
+            setText(if (running) R.string.running else R.string.stopped)
+            setOnClickListener {
+                // Only a service event can change the displayed connection state.
+                isChecked = running
+                requests.trySend(Request.Toggle)
+            }
+        }
+        if (!running) {
+            binding.urlTestLayout.visibility = View.INVISIBLE
+            binding.urlTestFloatView.visibility = View.GONE
+        }
         binding.menuView.setOnClickListener {
             menu.show()
         }
 
         if (groupNames.isEmpty()) {
+            binding.emptyView.setText(emptyMessage)
+            if (emptyMessage == R.string.no_profile_selected) {
+                binding.emptyView.setOnClickListener { requests.trySend(Request.OpenProfiles) }
+            }
             binding.emptyView.visibility = View.VISIBLE
 
             binding.urlTestView.visibility = View.GONE
@@ -151,7 +181,18 @@ class ProxyDesign(
         }
     }
 
+    fun setHeader(traffic: Long?) {
+        val title = root.findViewById<TextView>(R.id.activity_bar_title_view)
+        val label = context.getString(R.string.proxy)
+        val detail = traffic?.let { context.getString(R.string.format_traffic_forwarded, it.trafficTotal()) }
+            ?: profileName
+        title.text = if (detail.isNullOrBlank()) label else android.text.SpannableString("$label\n$detail").apply {
+            setSpan(android.text.style.RelativeSizeSpan(0.73f), label.length + 1, length, 0)
+        }
+    }
+
     fun requestUrlTesting() {
+        if (!running || binding.pagesView.adapter == null) return
         urlTesting = true
 
         requests.trySend(Request.UrlTest(binding.pagesView.currentItem))
@@ -160,6 +201,7 @@ class ProxyDesign(
     }
 
     private fun updateUrlTestButtonStatus() {
+        if (!running) return
         if (verticalBottomScrolled || horizontalScrolling || urlTesting) {
             binding.urlTestFloatView.hide()
         } else {

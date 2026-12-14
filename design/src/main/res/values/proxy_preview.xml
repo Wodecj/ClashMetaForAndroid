@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="proxy_preview_empty">No local nodes available. Update the profile or start the proxy to load resources.</string>
+</resources>

@@ -18,6 +18,8 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_gravity="center"
+            android:padding="20dp"
+            android:gravity="center"
             android:text="@string/proxy_empty_tips"
             android:textAppearance="@style/TextAppearance.MaterialComponents.Headline6"
             android:visibility="gone" />
@@ -50,7 +52,19 @@
                         android:layout_height="wrap_content"
                         android:layout_alignParentStart="true"
                         android:layout_centerVertical="true"
-                        android:layout_toStartOf="@id/url_test_layout" />
+                        android:layout_toStartOf="@id/proxy_switch" />
+
+                    <androidx.appcompat.widget.SwitchCompat
+                        android:id="@+id/proxy_switch"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:minHeight="48dp"
+                        android:layout_centerVertical="true"
+                        android:layout_toStartOf="@id/url_test_layout"
+                        android:contentDescription="@string/proxy"
+                        android:saveEnabled="false"
+                        android:textAppearance="@style/TextAppearance.MaterialComponents.Body2"
+                        app:switchPadding="6dp" />
 
                     <FrameLayout
                         android:id="@+id/url_test_layout"

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<menu xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:id="@+id/tab_proxy" android:icon="@drawable/ic_baseline_apps" android:title="@string/proxy" />
+    <item android:id="@+id/tab_profiles" android:icon="@drawable/ic_outline_folder" android:title="@string/profiles" />
+    <item android:id="@+id/tab_settings" android:icon="@drawable/ic_baseline_settings" android:title="@string/settings" />
+</menu>

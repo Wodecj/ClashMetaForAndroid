@@ -24,7 +24,9 @@ class ProxyActivity : BaseActivity<ProxyDesign>() {
             this,
             mode,
             names,
-            uiStore
+            uiStore,
+            running = true,
+            profileName = null
         )
 
         setContentDesign(design)
@@ -110,6 +112,8 @@ class ProxyActivity : BaseActivity<ProxyDesign>() {
                                 patchOverride(Clash.OverrideSlot.Session, o)
                             }
                         }
+                        ProxyDesign.Request.Toggle,
+                        ProxyDesign.Request.OpenProfiles -> Unit
                     }
                 }
             }

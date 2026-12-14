@@ -1,14 +1,24 @@
 // Modified by Wodecj, 2026-10-30: check for release updates when opening the main screen.
 package com.github.kr328.clash
 
+import com.github.kr328.clash.core.Clash
+import com.github.kr328.clash.core.model.ProxyGroup
+import com.github.kr328.clash.core.model.ProxySort
+import com.github.kr328.clash.common.util.setUUID
+import com.github.kr328.clash.design.ProfilesDesign
+import com.github.kr328.clash.design.ProxyDesign
+import com.github.kr328.clash.design.SettingsDesign
+import com.github.kr328.clash.design.model.ProxyState
+import com.github.kr328.clash.service.model.Profile
+import com.github.kr328.clash.service.util.importedDir
+import kotlinx.coroutines.CancellationException
+import java.util.UUID
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
-import android.os.PersistableBundle
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
-import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
@@ -22,7 +32,8 @@ import com.github.kr328.clash.util.startClashService
 import com.github.kr328.clash.util.stopClashService
 import com.github.kr328.clash.util.withClash
 import com.github.kr328.clash.util.withProfile
-import com.github.kr328.clash.core.bridge.*
+import com.github.kr328.clash.core.bridge.Bridge
+import com.github.kr328.clash.design.util.showExceptionToast
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -53,95 +64,254 @@ class MainActivity : BaseActivity<MainDesign>() {
         super.onStop()
     }
 
+    private class ProxyPage(
+        val design: ProxyDesign,
+        val profile: Profile?,
+        val groups: List<String>,
+        val snapshot: MutableMap<String, ProxyGroup>,
+        val live: Boolean,
+    ) {
+        val states = groups.associateWith { ProxyState("?") }
+    }
+
+    private var selectedTab = MainDesign.Tab.Proxy
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putString("main_tab", selectedTab.name)
+        super.onSaveInstanceState(outState)
+    }
+
     override suspend fun main() {
-        val design = MainDesign(this)
+        val screen = MainDesign(this, uiStore)
+        setContentDesign(screen)
+        screen.show(selectedTab)
+        val elapsed = ticker(TimeUnit.MINUTES.toMillis(1))
+        val traffic = ticker(TimeUnit.SECONDS.toMillis(1))
 
-        setContentDesign(design)
+        suspend fun <T> attempt(block: suspend () -> T): T? = try {
+            block()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            screen.showExceptionToast(e)
+            null
+        }
 
-        design.fetch()
+        suspend fun loadGroup(page: ProxyPage, index: Int) {
+            val name = page.groups.getOrNull(index) ?: return
+            val group = if (page.live) withClash { queryProxyGroup(name, uiStore.proxySort) }
+                else page.snapshot[name] ?: return
+            val state = page.states.getValue(name)
+            state.now = group.now
+            val proxies = if (!page.live && uiStore.proxySort == ProxySort.Title)
+                group.proxies.sortedBy { it.title.lowercase() } else group.proxies
+            page.design.updateGroup(index, proxies, group.type == "Selector", state, page.states)
+        }
 
-        val ticker = ticker(TimeUnit.SECONDS.toMillis(1))
+        suspend fun fetchProxy(): ProxyPage {
+            val profile = withProfile { queryActive() }?.takeIf { it.imported }
+            val running = clashRunning
+            val liveGroups = if (running) withClash {
+                queryProxyGroupNames(uiStore.proxyExcludeNotSelectable)
+            } else emptyList()
+            val live = running && liveGroups.isNotEmpty()
+            val local = if (!live && profile != null) {
+                val selections = withProfile { querySelections(profile.uuid) }
+                    .chunked(2) { it[0] to it[1] }
+                    .toMap()
+                withContext(Dispatchers.IO) {
+                    runCatching {
+                        OfflineProxyPreview.read(importedDir.resolve(profile.uuid.toString()), selections)
+                    }.getOrDefault(emptyMap())
+                }
+            } else emptyMap()
+            val names = if (live) liveGroups else local.filterValues {
+                !uiStore.proxyExcludeNotSelectable || it.type == "Selector"
+            }.keys.toList()
+            val mode = if (running) withClash { queryOverride(Clash.OverrideSlot.Session).mode } else null
+            val message = when {
+                profile == null -> DesignR.string.no_profile_selected
+                !running -> DesignR.string.proxy_preview_empty
+                else -> DesignR.string.proxy_empty_tips
+            }
+            val page = ProxyPage(
+                ProxyDesign(this, mode, names, uiStore, running, profile?.name, message),
+                profile, names, local.toMutableMap(), live
+            )
+            page.groups.indices.forEach { loadGroup(page, it) }
+            screen.settings.showProviders(running && withClash { queryProviders().isNotEmpty() })
+            screen.attachProxy(page.design)
+            ThemeBackground.refreshSurfaces(page.design.root, uiStore)
+            return page
+        }
+
+        suspend fun refreshProfiles() {
+            screen.profiles.patchProfiles(withProfile { queryAll() })
+        }
+
+        fun show(tab: MainDesign.Tab) {
+            selectedTab = tab
+            screen.show(tab)
+        }
+
+        var page = attempt { fetchProxy() } ?: ProxyPage(
+            ProxyDesign(this, null, emptyList(), uiStore, false, null, DesignR.string.no_profile_selected),
+            null, emptyList(), mutableMapOf(), false
+        ).also {
+            screen.attachProxy(it.design)
+            ThemeBackground.refreshSurfaces(it.design.root, uiStore)
+        }
+        attempt { refreshProfiles() }
 
         while (isActive) {
             select<Unit> {
-                events.onReceive {
-                    when (it) {
-                        Event.ActivityStart,
-                        Event.ServiceRecreated,
-                        Event.ClashStop, Event.ClashStart,
-                        Event.ProfileLoaded, Event.ProfileChanged -> design.fetch()
+                events.onReceive { event ->
+                    when (event) {
+                        Event.ActivityStart, Event.ServiceRecreated, Event.ClashStart, Event.ClashStop,
+                        Event.ProfileChanged, Event.ProfileLoaded -> {
+                            attempt {
+                                refreshProfiles()
+                                page = fetchProxy()
+                            }
+                        }
                         else -> Unit
                     }
                 }
-                design.requests.onReceive {
-                    when (it) {
-                        MainDesign.Request.ToggleStatus -> {
-                            if (clashRunning)
-                                stopClashService()
-                            else
-                                design.startClash()
-                        }
-                        MainDesign.Request.OpenProxy ->
-                            startActivity(ProxyActivity::class.intent)
-                        MainDesign.Request.OpenProfiles ->
-                            startActivity(ProfilesActivity::class.intent)
-                        MainDesign.Request.OpenProviders ->
-                            startActivity(ProvidersActivity::class.intent)
-                        MainDesign.Request.OpenLogs -> {
-                            if (LogcatService.running) {
-                                startActivity(LogcatActivity::class.intent)
-                            } else {
-                                startActivity(LogsActivity::class.intent)
-                            }
-                        }
-                        MainDesign.Request.OpenSettings ->
-                            startActivity(SettingsActivity::class.intent)
-                        MainDesign.Request.OpenHelp ->
-                            startActivity(HelpActivity::class.intent)
-                        MainDesign.Request.OpenAbout ->
-                            design.showAbout(queryAppVersionName())
+                screen.requests.onReceive { show(it) }
+                screen.profiles.requests.onReceive { request ->
+                    attempt {
+                        handleProfileRequest(screen.profiles, request)
                     }
                 }
-                if (clashRunning) {
-                    ticker.onReceive {
-                        design.fetchTraffic()
+                screen.settings.requests.onReceive { request ->
+                    when (request) {
+                        SettingsDesign.Request.StartApp -> startActivity(AppSettingsActivity::class.intent)
+                        SettingsDesign.Request.StartNetwork -> startActivity(NetworkSettingsActivity::class.intent)
+                        SettingsDesign.Request.StartOverride -> startActivity(OverrideSettingsActivity::class.intent)
+                        SettingsDesign.Request.StartMetaFeature -> startActivity(MetaFeatureSettingsActivity::class.intent)
+                        SettingsDesign.Request.OpenProviders -> startActivity(ProvidersActivity::class.intent)
+                        SettingsDesign.Request.OpenLogs -> startActivity(
+                            if (LogcatService.running) LogcatActivity::class.intent else LogsActivity::class.intent
+                        )
+                        SettingsDesign.Request.OpenHelp -> startActivity(HelpActivity::class.intent)
+                        SettingsDesign.Request.OpenAbout -> screen.settings.showAbout(queryAppVersionName())
+                    }
+                }
+                page.design.requests.onReceive { request ->
+                    val current = page
+                    attempt {
+                        when (request) {
+                            ProxyDesign.Request.Toggle -> if (clashRunning) stopClashService()
+                                else screen.startClash { show(MainDesign.Tab.Profiles) }
+                            ProxyDesign.Request.OpenProfiles -> show(MainDesign.Tab.Profiles)
+                            ProxyDesign.Request.ReLaunch -> page = fetchProxy()
+                            ProxyDesign.Request.ReloadAll -> current.groups.indices.forEach { loadGroup(current, it) }
+                            is ProxyDesign.Request.Reload -> loadGroup(current, request.index)
+                            is ProxyDesign.Request.Select -> {
+                                val group = current.groups.getOrNull(request.index) ?: return@attempt
+                                if (current.live && clashRunning) {
+                                    if (withClash { patchSelector(group, request.name) }) {
+                                        loadGroup(current, request.index)
+                                        current.design.requestRedrawVisible()
+                                    }
+                                } else if (!clashRunning && !current.design.running) {
+                                    val profile = current.profile ?: return@attempt
+                                    val local = current.snapshot[group] ?: return@attempt
+                                    if (local.type != "Selector" || local.proxies.none { it.name == request.name })
+                                        return@attempt
+                                    if (!withProfile { patchSelection(profile.uuid, group, request.name) })
+                                        return@attempt
+                                    current.snapshot[group] = local.copy(now = request.name)
+                                    loadGroup(current, request.index)
+                                    current.design.requestRedrawVisible()
+                                }
+                            }
+                            is ProxyDesign.Request.UrlTest -> if (current.live && clashRunning) {
+                                val name = current.groups.getOrNull(request.index) ?: return@attempt
+                                launch {
+                                    try {
+                                        attempt { withClash { healthCheck(name) } }
+                                    } finally {
+                                        if (page.design === current.design)
+                                            current.design.requests.trySend(ProxyDesign.Request.Reload(request.index))
+                                    }
+                                }
+                            } else Unit
+                            is ProxyDesign.Request.PatchMode -> if (current.live && clashRunning) {
+                                current.design.showModeSwitchTips()
+                                withClash {
+                                    val override = queryOverride(Clash.OverrideSlot.Session)
+                                    override.mode = request.mode
+                                    patchOverride(Clash.OverrideSlot.Session, override)
+                                }
+                            } else Unit
+                        }
+                        Unit
+                    }
+                }
+                if (activityStarted && selectedTab == MainDesign.Tab.Profiles) {
+                    elapsed.onReceive { screen.profiles.updateElapsed() }
+                }
+                if (activityStarted && clashRunning && selectedTab == MainDesign.Tab.Proxy) {
+                    traffic.onReceive {
+                        attempt { page.design.setHeader(withClash { queryTrafficTotal() }) }
                     }
                 }
             }
         }
     }
 
-    private suspend fun MainDesign.fetch() {
-        setClashRunning(clashRunning)
-
-        val state = withClash {
-            queryTunnelState()
-        }
-        val providers = withClash {
-            queryProviders()
-        }
-
-        setMode(state.mode)
-        setHasProviders(providers.isNotEmpty())
-
-        withProfile {
-            setProfileName(queryActive()?.name)
+    private suspend fun handleProfileRequest(page: ProfilesDesign, request: ProfilesDesign.Request) {
+        when (request) {
+            ProfilesDesign.Request.Create -> startActivity(NewProfileActivity::class.intent)
+            ProfilesDesign.Request.UpdateAll -> try {
+                withProfile {
+                    queryAll().filter { it.imported && it.type != Profile.Type.File }.forEach { update(it.uuid) }
+                }
+            } finally {
+                page.finishUpdateAll()
+            }
+            is ProfilesDesign.Request.Update -> withProfile { update(request.profile.uuid) }
+            is ProfilesDesign.Request.Delete -> withProfile { delete(request.profile.uuid) }
+            is ProfilesDesign.Request.Edit ->
+                startActivity(PropertiesActivity::class.intent.setUUID(request.profile.uuid))
+            is ProfilesDesign.Request.Active -> if (request.profile.imported)
+                withProfile { setActive(request.profile) } else page.requestSave(request.profile)
+            is ProfilesDesign.Request.Duplicate -> {
+                val uuid = withProfile { clone(request.profile.uuid) }
+                startActivity(PropertiesActivity::class.intent.setUUID(uuid))
+            }
+            is ProfilesDesign.Request.ShareQrCode -> page.showProfileQrCode(request.profile)
         }
     }
 
-    private suspend fun MainDesign.fetchTraffic() {
-        withClash {
-            setForwarded(queryTrafficTotal())
+    override fun onProfileUpdateCompleted(uuid: UUID?) {
+        super.onProfileUpdateCompleted(uuid)
+        if (uuid == null) return
+        launch {
+            val name = withProfile { queryByUUID(uuid)?.name } ?: return@launch
+            design?.showToast(getString(DesignR.string.toast_profile_updated_complete, name), ToastDuration.Long)
         }
     }
 
-    private suspend fun MainDesign.startClash() {
+    override fun onProfileUpdateFailed(uuid: UUID?, reason: String?) {
+        super.onProfileUpdateFailed(uuid, reason)
+        if (uuid == null) return
+        launch {
+            val name = withProfile { queryByUUID(uuid)?.name } ?: return@launch
+            design?.showToast(getString(DesignR.string.toast_profile_updated_failed, name, reason), ToastDuration.Long) {
+                setAction(DesignR.string.edit) { startActivity(PropertiesActivity::class.intent.setUUID(uuid)) }
+            }
+        }
+    }
+
+    private suspend fun MainDesign.startClash(openProfiles: () -> Unit) {
         val active = withProfile { queryActive() }
 
         if (active == null || !active.imported) {
             showToast(DesignR.string.no_profile_selected, ToastDuration.Long) {
                 setAction(DesignR.string.profiles) {
-                    startActivity(ProfilesActivity::class.intent)
+                    openProfiles()
                 }
             }
 
@@ -172,6 +342,8 @@ class MainActivity : BaseActivity<MainDesign>() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        selectedTab = MainDesign.Tab.values().firstOrNull { it.name == savedInstanceState?.getString("main_tab") }
+            ?: MainDesign.Tab.Proxy
         super.onCreate(savedInstanceState)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             val requestPermissionLauncher =

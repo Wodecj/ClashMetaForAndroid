@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="proxy_preview_empty">本地暂无可预览的节点，请更新配置或启动代理加载外部资源。</string>
+</resources>

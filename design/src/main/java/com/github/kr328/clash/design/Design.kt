@@ -12,7 +12,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.withContext
 
-abstract class Design<R>(val context: Context) :
+abstract class Design<R>(val context: Context, observeWindow: Boolean = true) :
     CoroutineScope by CoroutineScope(Dispatchers.Unconfined) {
     abstract val root: View
 
@@ -46,7 +46,7 @@ abstract class Design<R>(val context: Context) :
     }
 
     init {
-        when (context) {
+        if (observeWindow) when (context) {
             is AppCompatActivity -> {
                 context.window.decorView.setOnInsertsChangedListener {
                     if (surface.insets != it) {

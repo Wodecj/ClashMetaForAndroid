@@ -8,7 +8,7 @@
                 android:title="@string/not_selectable" />
         </menu>
     </item>
-    <item android:title="@string/mode">
+    <item android:id="@+id/proxy_mode_menu" android:title="@string/mode">
         <menu>
             <group android:checkableBehavior="single">
                 <item
